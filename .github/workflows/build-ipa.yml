@@ -1,0 +1,53 @@
+name: Build Hudgram iOS (unsigned IPA)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer || true
+
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      - name: Install bazelisk
+        run: |
+          brew install bazelisk || true
+          which bazelisk bazel || true
+
+      - name: Build (bazel)
+        run: |
+          set -e
+          # Attempt unsigned Telegram-iOS build; adjust target if repo uses different naming.
+          bazelisk build Telegram/Telegram-iOS:Telegram --apple_generate_dsym -c opt || \
+          bazel build Telegram/Telegram-iOS:Telegram --apple_generate_dsym -c opt
+
+      - name: Package IPA
+        run: |
+          set -e
+          APP_PATH=$(find bazel-bin -name "Telegram.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Telegram.app not found"
+            find bazel-bin -maxdepth 4 -type d -name "*.app" || true
+            exit 1
+          fi
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry Hudgram-iOS-unsigned.ipa Payload
+          ls -lh Hudgram-iOS-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hudgram-iOS-unsigned
+          path: Hudgram-iOS-unsigned.ipa

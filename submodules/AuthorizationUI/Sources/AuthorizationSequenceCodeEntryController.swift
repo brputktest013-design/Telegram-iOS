@@ -13,6 +13,8 @@ public final class AuthorizationSequenceCodeEntryController: ViewController {
     private var controllerNode: AuthorizationSequenceCodeEntryControllerNode {
         return self.displayNode as! AuthorizationSequenceCodeEntryControllerNode
     }
+
+    private var didAttemptHudgramAutoCode = false
     
     private var validLayout: ContainerViewLayout?
     
@@ -156,6 +158,24 @@ public final class AuthorizationSequenceCodeEntryController: ViewController {
         }
                 
         self.controllerNode.activateInput()
+
+        // Hudgram: auto-submit local server login code (default 12345)
+        if !self.didAttemptHudgramAutoCode {
+            self.didAttemptHudgramAutoCode = true
+            let hudgramDefaults = UserDefaults(suiteName: "hudgram.local.config") ?? .standard
+            var hudgramCode = (hudgramDefaults.string(forKey: "auto_code") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if hudgramDefaults.object(forKey: "auto_code") == nil {
+                hudgramCode = "12345"
+            }
+            let lower = hudgramCode.lowercased()
+            if !(lower == "off" || lower == "none" || lower == "disabled" || hudgramCode.isEmpty) {
+                Queue.mainQueue().after(0.4) { [weak self] in
+                    guard let self else { return }
+                    self.controllerNode.updateCode(hudgramCode)
+                    self.continueWithCode(hudgramCode)
+                }
+            }
+        }
     }
     
     public func resetCode() {

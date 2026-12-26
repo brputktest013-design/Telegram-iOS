@@ -586,6 +586,21 @@ func initializedNetwork(accountId: AccountRecordId, arguments: NetworkInitializa
             
             apiEnvironment = apiEnvironment.withUpdatedNetworkSettings((networkSettings ?? NetworkSettings.defaultSettings).mtNetworkSettings)
             apiEnvironment.accessHostOverride = networkSettings?.backupHostOverride
+
+            // Hudgram: local Teamgram server override (same backend/gifts as Android fork)
+            do {
+                let hudgramDefaults = UserDefaults(suiteName: "hudgram.local.config") ?? .standard
+                let hudgramHostRaw = (hudgramDefaults.string(forKey: "host") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let hudgramPortRaw = Int(hudgramDefaults.integer(forKey: "port"))
+                let hudgramHost = hudgramHostRaw.isEmpty ? "127.0.0.1" : hudgramHostRaw
+                let hudgramPort = (hudgramPortRaw > 0 && hudgramPortRaw <= 65535) ? UInt16(hudgramPortRaw) : UInt16(10443)
+                apiEnvironment.accessHostOverride = hudgramHost
+                var overrides: [NSNumber: MTDatacenterAddress] = [:]
+                for dcId in 1...5 {
+                    overrides[NSNumber(value: dcId)] = MTDatacenterAddress(ip: hudgramHost, port: hudgramPort, preferForMedia: false, restrictToTcp: false, cdn: false, preferForProxy: false, secret: nil)
+                }
+                apiEnvironment.datacenterAddressOverrides = overrides
+            }
             
             var appDataUpdatedImpl: ((Data?) -> Void)?
             let syncValue = Atomic<Data?>(value: nil)
